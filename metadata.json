@@ -1,0 +1,6 @@
+{
+  "name": "OMEGAX AI",
+  "description": "OMEGAX AI — Beyond Intelligence. Personal Super Intelligence with multi-stage reasoning, automatic task routing, self-check verification, Hindi/Hinglish/English fluency, and auditable memory.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

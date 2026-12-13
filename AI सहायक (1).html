@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>AI सहायक</title>
+<meta name="claude:search" content="A Hindi and English AI chatbot. Type or speak a question, attach photos or short videos for analysis, and listen to spoken replies. Looks like a messaging app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fafaf7;--card:#fff;--ink:#1f1f1c;--mut:#6b6b64;--acc:#c4552d;--me:#f3e3da;--bd:#e3e1d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171715;--card:#22221f;--ink:#efede6;--mut:#a09e94;--acc:#e07a52;--me:#3a2b24;--bd:#34332e}}
+:root[data-theme="dark"]{--bg:#171715;--card:#22221f;--ink:#efede6;--mut:#a09e94;--acc:#e07a52;--me:#3a2b24;--bd:#34332e}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Noto Sans Devanagari",sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--bd)}
+header b{font-size:17px}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;cursor:pointer}
+button.on{border-color:var(--acc);color:var(--acc)}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;background:var(--card);border:1px solid var(--bd)}
+.m.u{align-self:flex-end;background:var(--me);border-color:transparent}
+.m.n{align-self:center;color:var(--mut);font-size:14px;background:none;border:none;text-align:center}
+.m img{max-width:100%;border-radius:10px;display:block;margin-bottom:6px}
+#att{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px;font-size:13px;color:var(--mut)}
+#att span{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:2px 8px}
+footer{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;border-top:1px solid var(--bd)}
+textarea{flex:1;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;resize:none;max-height:120px;min-height:44px;box-sizing:border-box}
+#go{background:var(--acc);color:#fff;border-color:var(--acc)}
+#go:disabled{opacity:.5}
+#chips{display:flex;gap:6px;flex-wrap:wrap;padding:6px 16px 0}#chips[hidden]{display:none}
+footer{flex-direction:column;align-items:stretch;gap:6px}#tb,#row{display:flex;gap:8px;align-items:flex-end}
+#row textarea{flex:1}
+</style>
+</head>
+<body>
+<header><b>AI सहायक</b><span><button id="spk" class="on" title="बोलकर जवाब">🔊</button></span></header>
+<div id="log"></div>
+<div id="att"></div>
+<div id="chips" hidden></div>
+<footer>
+<div id="tb"><button id="clip" title="फोटो या वीडियो जोड़ें">📎</button><button id="cam" title="कैमरा">📷</button><button id="mic" title="बोलकर लिखें">🎤</button><button id="img" title="चित्र बनाएँ">🎨</button><button id="deep" title="गहरी सोच: कठिन सवालों के लिए">🧠</button></div>
+<div id="row"><textarea id="in" rows="1" placeholder="कुछ भी पूछें…"></textarea><button id="go">भेजें</button></div>
+</footer>
+<input id="file" type="file" accept="image/*,video/*" multiple hidden>
+<script>
+const $=s=>document.querySelector(s);
+const SYS="आप एक बहुत समझदार, मददगार AI सहायक हैं। उपयोगकर्ता जिस भाषा में लिखे (हिंदी, अंग्रेज़ी या मिली-जुली), उसी में सरल और सटीक जवाब दें। जवाब छोटे रखें, क्योंकि वे बोलकर भी सुनाए जाते हैं। फोटो या वीडियो के फ्रेम मिलें तो उन्हें ध्यान से देखकर बताएँ। ताज़ा या बदलने वाली जानकारी (खबरें, कीमतें, मौसम, स्कोर, हाल की घटनाएँ) के लिए web_search टूल ज़रूर इस्तेमाल करें, और जवाब में स्रोत का नाम बताएँ। अगर खोज न चल पाए तो साफ़ कहें कि आपकी जानकारी पुरानी हो सकती है।";
+let deep=false,srcs=[],imgMode=false,sample=null,dict=null,mcp=null,toolsOK=false,imgOK=false,hist=[],files=[],speak=true,busy=false,base="";
+function add(t,c){const d=document.createElement("div");d.className="m "+(c||"");d.textContent=t;$("#log").appendChild(d);$("#log").scrollTop=1e9;return d}
+add("नमस्ते! लिखकर या बोलकर पूछिए। 📎 से फोटो या छोटा वीडियो जोड़ें, मैं उसे देखकर बताऊँगा।","n");
+(async()=>{
+ try{sample=await claude.use("sample")}catch(e){}
+ try{dict=await claude.use("dictation")}catch(e){}
+ try{mcp=await claude.use("mcp")}catch(e){}
+ if(!dict)$("#mic").hidden=true;
+ if(!sample){add("यह सुविधा अभी उपलब्ध नहीं है। पेज को claude.ai में खोलें।","n");$("#go").disabled=true;return}
+ try{const l=await sample.limits();imgOK=!!l.images;toolsOK=!!l.tools}catch(e){}
+ if(!imgOK)$("#clip").hidden=true;
+ if(toolsOK&&mcp)add("🌐 लाइव इंटरनेट खोज जुड़ी है। ताज़ा सवालों पर मैं खुद खोजूँगा (इसमें थोड़ा ज़्यादा समय लग सकता है)।","n");
+})();
+function shrink(b,max){return createImageBitmap(b).then(bm=>{const s=Math.min(1,max/Math.max(bm.width,bm.height)),c=document.createElement("canvas");c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);c.getContext("2d").drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.82))})}
+async function frames(f){
+ const v=document.createElement("video");v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(f);
+ await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=j});
+ const sc=Math.min(1,768/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement("canvas");
+ c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);const x=c.getContext("2d"),out=[];
+ for(let i=0;i<4;i++){v.currentTime=v.duration*(i+.5)/4;await new Promise(r=>v.onseeked=r);x.drawImage(v,0,0,c.width,c.height);out.push(await new Promise(r=>c.toBlob(r,"image/jpeg",.8)))}
+ URL.revokeObjectURL(v.src);return out}
+function now(){const d=new Date();return{en:d.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}),hi:d.toLocaleString("hi-IN",{dateStyle:"full",timeStyle:"short"})}}
+const EXTRA="किसी भी विषय पर (विज्ञान, गणित, कानून, स्वास्थ्य, इतिहास, कोडिंग, रोज़मर्रा) विशेषज्ञ की तरह जवाब दें: पहले सीधा उत्तर, फिर ज़रूरी हो तो कारण। गणित और तर्क के सवाल कदम-दर-कदम हल करें। पक्का न हों तो साफ़ कहें, अंदाज़ा तथ्य बनाकर न दें। स्वास्थ्य, कानून या पैसे के सवालों में सावधानी की बात छोटे में जोड़ें। कोडिंग के लिए: पूरा चलने लायक कोड ``` कोड-ब्लॉक में भाषा के नाम के साथ दें, कोड के बाद 2-3 पंक्तियों में बताएँ कि वह कैसे चलता है। गलती (bug) ढूँढते समय पहले वजह बताएँ, फिर सुधरा हुआ कोड दें। नई लाइब्रेरी या API के लिए web_search चलाएँ, और किसी पेज या दस्तावेज़ की पूरी जानकारी चाहिए तो read_page से उसे पढ़ें। फोटो मिले तो वस्तुएँ, लिखा हुआ टेक्स्ट (OCR), गिनती, रंग, जगह और माहौल सब ध्यान से बताएँ।";
+function sys(){return "आज की तारीख़ और समय (उपयोगकर्ता की घड़ी के अनुसार): "+now().hi+" ("+now().en+")। 'आज', 'अभी', 'ताज़ा' का मतलब यही तारीख़ है। खोज के नतीजे नए से पुराने क्रम में मिलते हैं; सबसे नए नतीजे को प्राथमिकता दें। अगर सबसे नया नतीजा आज की तारीख़ से पुराना हो, तो अलग शब्दों (जैसे live, breaking, latest) से एक बार और खोजें। फिर भी आज का न मिले तो साफ़ बताएँ कि सबसे ताज़ा जानकारी किस तारीख़ की है। जवाब में जानकारी की तारीख़ या समय और स्रोत का नाम हमेशा बताएँ।\n"+SYS+EXTRA}
+function fmt(r){
+ let p=r.payload;if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){}}
+ const a=p&&p.results;
+ if(!Array.isArray(a))return (typeof p==="string"?p:(r.content||[]).map(c=>c.text||"").join("\n")).slice(0,6000);
+ const top=a.slice().sort((x,y)=>String(y.publish_date||"").localeCompare(String(x.publish_date||""))).slice(0,6);top.forEach(x=>{if(/^https:\/\//.test(x.url||""))srcs.push({t:String(x.title||"").trim().slice(0,60),u:x.url})});return top.map(x=>"• "+String(x.title||"").trim()+" ("+(x.publish_date||"तारीख़ अज्ञात")+") "+x.url+"\n"+String((x.excerpts||[]).join(" ")).slice(0,600)).join("\n\n")}
+function searchTool(out){return [{name:"web_search",
+ description:"इंटरनेट पर ताज़ा जानकारी खोजें: खबरें, कीमतें, मौसम, स्कोर, हाल की घटनाएँ। objective में एक वाक्य में बताएँ क्या खोजना है, queries में 2 या 3 छोटी अंग्रेज़ी कीवर्ड क्वेरी दें।",
+ inputSchema:{type:"object",properties:{objective:{type:"string"},queries:{type:"array",items:{type:"string"}}},required:["objective","queries"]},
+ execute:async(i,ctx)=>{
+  out.textContent="🔎 इंटरनेट पर खोज रहा हूँ…";
+  try{
+   const r=await mcp.callTool("Parallel Search","web_search",{objective:("Today is "+now().en+". Find the most recent, latest-published information, preferring the last few hours. "+String(i.objective||"")).slice(0,600),search_queries:(i.queries||[]).slice(0,3).map(q=>String(q)+" "+now().en)},{signal:ctx&&ctx.signal});
+   return fmt(r)
+  }catch(e){throw new Error("खोज नहीं चल पाई ("+(e&&e.code||"error")+")")}
+ }},{name:"read_page",description:"किसी वेब पेज (https लिंक) की जानकारी पढ़ें, जैसे खबर, दस्तावेज़ या कोडिंग डॉक्यूमेंटेशन। objective में बताएँ कि उसमें क्या ढूँढना है।",
+ inputSchema:{type:"object",properties:{url:{type:"string"},objective:{type:"string"}},required:["url","objective"]},
+ execute:async(i,ctx)=>{
+  if(!/^https:\/\//.test(String(i.url||"")))throw new Error("गलत लिंक");
+  out.textContent="📄 पेज पढ़ रहा हूँ…";
+  try{
+   const r=await mcp.callTool("Parallel Search","web_fetch",{urls:[String(i.url)],objective:String(i.objective||"").slice(0,200)},{signal:ctx&&ctx.signal});
+   return fmt(r)
+  }catch(e){throw new Error("पेज नहीं खुला ("+(e&&e.code||"error")+")")}
+ }}]}
+async function saveBlob(name,blob){try{const d=await claude.use("downloads");if(d)await d.save({filename:name,data:blob})}catch(e){}}
+function b64blob(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type})}
+function showPic(out,src,alt,name,blobFn,note){
+ out.textContent="";out.className="m";
+ const im=document.createElement("img");im.alt=alt;im.src=src;out.appendChild(im);
+ const b=document.createElement("button");b.textContent="⬇ सेव करें";b.onclick=()=>saveBlob(name,blobFn());out.appendChild(b);
+ if(note){const n=document.createElement("div");n.textContent=note;n.style.cssText="font-size:13px;color:var(--mut);margin-top:6px";out.appendChild(n)}
+}
+async function makeImage(q,out){
+ out.textContent="🎨 चित्र बना रहा हूँ… (आधा मिनट तक लग सकता है)";
+ let note="";
+ if(mcp){
+  try{
+   const pr=(await sample("Turn this image request into ONE English text-to-image prompt of at most 60 words for a photorealistic photo: subject, setting, lighting, camera and lens, textures. Reply with the prompt only.\n\nRequest: "+q,{cache:false,modelTier:"quick"})).text.trim();
+   const r=await mcp.callTool("huggingface","gr1_flux_1_krea_dev_infer",{prompt:pr,width:1280,height:720});
+   const blk=(r.content||[]).find(c=>c.type==="image"&&c.data);
+   if(blk){
+    const type=blk.mimeType||"image/webp";
+    showPic(out,"data:"+type+";base64,"+blk.data,q,"chitra."+(type.split("/")[1]||"webp"),()=>b64blob(blk.data,type));
+    hist.push({role:"user",content:"चित्र बनाओ: "+q},{role:"assistant",content:"(मैंने यह फोटो जैसा चित्र बनाया)"});
+    return}
+   note="फोटो वाला टूल इस बार जवाब नहीं दे पाया, इसलिए सादा चित्र बनाया है।";
+  }catch(e){note="फोटो वाला टूल नहीं चल पाया ("+(e&&e.code||"error")+"), इसलिए सादा चित्र बनाया है।"}
+ }else note="फोटो वाला टूल जुड़ा नहीं है, इसलिए सादा चित्र बनाया है।";
+ try{
+  const r=await sample("नीचे दिए विवरण का एक सुंदर, रंगीन चित्र SVG में बनाइए। सिर्फ़ एक पूरा <svg> तत्व लौटाइए (viewBox=\"0 0 800 600\"), कोई script, कोई बाहरी लिंक या फोटो नहीं, कोई व्याख्या नहीं, कोई ``` नहीं। विवरण: "+q,{cache:false,modelTier:"complex"});
+  const m=r.text.match(/<svg[\s\S]*<\/svg>/i);
+  if(!m)throw 0;
+  const svg=m[0].replace(/<script[\s\S]*?<\/script>/gi,"");
+  showPic(out,"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg),q,"chitra.svg",()=>new Blob([svg],{type:"image/svg+xml"}),note);
+  hist.push({role:"user",content:"चित्र बनाओ: "+q},{role:"assistant",content:"(मैंने यह चित्र बनाया)"});
+ }catch(e){out.textContent="चित्र नहीं बन पाया। थोड़े अलग शब्दों में दोबारा कोशिश करें।";out.className="m n"}
+}
+function render(out,text){
+ out.textContent="";
+ text.split(/```/).forEach((part,k)=>{
+  if(k%2){
+   const nl=part.indexOf("\n"),lang=nl>=0?part.slice(0,nl).trim():"",code=(nl>=0?part.slice(nl+1):part).replace(/\n$/,"");
+   const pre=document.createElement("pre");pre.style.cssText="margin:8px 0 4px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--bd);overflow-x:auto;font:13px/1.45 ui-monospace,monospace;white-space:pre";pre.textContent=code;
+   const b=document.createElement("button");b.textContent="कॉपी "+lang;b.style.cssText="font-size:12px;padding:2px 8px";
+   b.onclick=()=>{navigator.clipboard?navigator.clipboard.writeText(code).then(()=>{b.textContent="✓ कॉपी हो गया"},()=>{b.textContent="कॉपी नहीं हुआ"}):0};
+   out.append(pre,b)
+  }else if(part.trim())out.appendChild(document.createTextNode(part))
+ });
+ if(srcs.length){
+  const d=document.createElement("div");d.style.cssText="font-size:13px;margin-top:8px;color:var(--mut)";d.textContent="खोज के स्रोत: ";
+  const seen=new Set();
+  srcs.forEach(x=>{if(seen.has(x.u)||seen.size>=4)return;seen.add(x.u);const a=document.createElement("a");a.href=x.u;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.t||x.u;a.style.marginRight="10px";d.appendChild(a)});
+  out.appendChild(d)
+ }
+}
+function say(t){if(!speak||!window.speechSynthesis)return;speechSynthesis.cancel();
+ const clean=t.replace(/```[\s\S]*?```/g," कोड ऊपर लिखा है। ").replace(/[*_#`>|-]/g," ");const u=new SpeechSynthesisUtterance(clean);
+ u.lang=/[\u0900-\u097F]/.test(clean)?"hi-IN":"en-US";speechSynthesis.speak(u)}
+function showAtt(){$("#chips").hidden=!files.length;$("#att").replaceChildren(...files.map(f=>{const s=document.createElement("span");s.textContent=(f.type.startsWith("video")?"🎬 ":"🖼️ ")+f.name;return s}))}
+$("#clip").onclick=()=>$("#file").click();
+$("#file").onchange=e=>{files=files.concat([...e.target.files]).slice(0,4);e.target.value="";showAtt()};
+$("#spk").onclick=()=>{speak=!speak;$("#spk").classList.toggle("on",speak);$("#spk").textContent=speak?"🔊":"🔇";if(!speak&&window.speechSynthesis)speechSynthesis.cancel()};
+$("#in").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!/Mobi|Android/i.test(navigator.userAgent)){e.preventDefault();send()}});
+$("#go").onclick=send;
+$("#img").onclick=()=>{imgMode=!imgMode;$("#img").classList.toggle("on",imgMode);$("#in").placeholder=imgMode?"कैसा चित्र बनाऊँ? बताइए…":"कुछ भी पूछें…"};
+let listening=false;
+$("#mic").onclick=()=>{
+ if(!dict)return;
+ if(listening){dict.stop();return}
+ base=$("#in").value;
+ dict.onPartial(({text})=>{$("#in").value=(base+" "+text).trim()});
+ dict.onFinal(({text})=>{base=(base+" "+text).trim();$("#in").value=base});
+ dict.onState(({state})=>{listening=state==="listening";$("#mic").classList.toggle("on",listening)});
+ dict.start().catch(()=>{add("माइक की अनुमति नहीं मिली। आप लिखकर पूछ सकते हैं।","n")});
+};
+const CHIPS=[["🔍 समझाओ","इस फोटो या वीडियो में जो कुछ है, विस्तार से बताइए: वस्तुएँ, लोग, रंग, जगह और माहौल।"],["📝 टेक्स्ट पढ़ो","इसमें जो भी लिखा है, ज्यों का त्यों पढ़कर लिखिए (OCR), और ज़रूरी हो तो हिंदी में अनुवाद भी दीजिए।"],["🔢 गिनो","इसमें हर तरह की वस्तुएँ या लोग कितने-कितने हैं, गिनकर बताइए।"],["🏷️ पहचानो","इसमें दिख रही चीज़ों (पौधा, जानवर, उत्पाद, जगह) को पहचानकर नाम और जानकारी बताइए।"],["🐞 कोड की गलती","इस फोटो या स्क्रीनशॉट में कोड या एरर है। गलती ढूँढकर वजह बताइए और सुधरा हुआ कोड दीजिए।"]];
+CHIPS.forEach(([l,p])=>{const b=document.createElement("button");b.textContent=l;b.onclick=()=>{$("#in").value=p;send()};$("#chips").appendChild(b)});
+$("#deep").onclick=()=>{deep=!deep;$("#deep").classList.toggle("on",deep);add(deep?"🧠 गहरी सोच चालू: कठिन सवालों के जवाब बेहतर, पर धीमे आएँगे।":"🧠 गहरी सोच बंद।","n")};
+$("#cam").onclick=async()=>{
+ try{
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+  const box=document.createElement("div");box.className="m";
+  const v=document.createElement("video");v.autoplay=true;v.playsInline=true;v.muted=true;v.srcObject=st;v.style.cssText="width:100%;border-radius:10px";
+  const snap=document.createElement("button"),close=document.createElement("button");snap.textContent="📸 फोटो लें";close.textContent="बंद करें";
+  box.append(v,snap,close);$("#log").appendChild(box);$("#log").scrollTop=1e9;
+  const stop=()=>{st.getTracks().forEach(t=>t.stop());box.remove()};
+  close.onclick=stop;
+  snap.onclick=()=>{const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);c.toBlob(b=>{files=files.concat([new File([b],"camera.jpg",{type:"image/jpeg"})]).slice(-4);showAtt();stop()},"image/jpeg",.85)};
+ }catch(e){add("कैमरा सीधे नहीं खुल पाया। 📎 से फोटो चुनें, वहाँ कैमरा भी मिलता है।","n");$("#file").click()}
+};
+async function send(){
+ const t=$("#in").value.trim();
+ if((!t&&!files.length)||busy||!sample)return;
+ busy=true;$("#go").disabled=true;if(window.speechSynthesis)speechSynthesis.cancel();
+ srcs=[];const bubble=add("","u");let imgs=[];
+ try{
+  for(const f of files){
+   if(f.type.startsWith("video"))imgs.push(...await frames(f));
+   else{const b=await shrink(f,1024);imgs.push(b);const im=document.createElement("img");im.src=URL.createObjectURL(b);bubble.appendChild(im)}
+  }
+ }catch(e){add("फ़ाइल पढ़ नहीं पाया। कोई दूसरी फोटो या वीडियो आज़माएँ।","n")}
+ const q=t||"इसमें क्या है? समझाइए।";
+ bubble.appendChild(document.createTextNode(q+(files.some(f=>f.type.startsWith("video"))?"\n🎬 (वीडियो के 4 फ्रेम देखे गए)":"")));
+ $("#in").value="";files=[];showAtt();
+ const msgs=hist.concat([{role:"user",content:q}]);
+ msgs[0]={role:"user",content:sys()+"\n\n"+msgs[0].content};
+ const out=add("…");
+ if(imgMode){await makeImage(q,out);busy=false;$("#go").disabled=false;return}
+ try{
+  const opts={cache:false,onText:({text})=>{out.textContent=text;$("#log").scrollTop=1e9}};
+  if(imgs.length&&imgOK)opts.images=imgs;
+  if(toolsOK&&mcp)opts.tools=searchTool(out);
+  if(deep)opts.modelTier="complex";
+  const r=await sample(msgs,opts);
+  render(out,r.text);hist.push({role:"user",content:q},{role:"assistant",content:r.text});
+  if(hist.length>24)hist=hist.slice(-24);
+  say(r.text);
+ }catch(e){out.textContent=e&&e.code==="not_granted"?"अनुमति नहीं मिली, इसलिए जवाब नहीं दे सका।":"कुछ गड़बड़ हो गई, थोड़ी देर बाद फिर कोशिश करें।";out.className="m n"}
+ busy=false;$("#go").disabled=false;
+}
+</script>
+</body>
+</html>

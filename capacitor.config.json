@@ -1,0 +1,9 @@
+{
+  "appId": "com.omegax.ai",
+  "appName": "OmegaX AI",
+  "webDir": "dist",
+  "server": {
+    "url": "https://omegax-ai.ai.studio",
+    "cleartext": false
+  }
+}
